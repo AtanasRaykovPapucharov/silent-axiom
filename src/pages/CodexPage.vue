@@ -5,8 +5,10 @@
       <h2 class="font-display title q-my-sm">{{ t('codex.title') }}</h2>
       <div class="text-dim q-mb-lg">{{ meta.codex.length }} / {{ CODEX.length }}</div>
 
+      <template v-for="book in [1, 2, 3]" :key="book">
+      <h3 class="font-display text-h6 q-mt-lg q-mb-sm book-title">{{ t('codex.book' + book) }}</h3>
       <div class="codex-grid">
-        <q-card v-for="c in CODEX" :key="c.id" class="glass entry" :class="{ locked: !unlocked(c.id) }" flat>
+        <q-card v-for="c in CODEX.filter(x => x.book === book)" :key="c.id" class="glass entry" :class="{ locked: !unlocked(c.id) }" flat>
           <q-card-section>
             <div class="row items-center no-wrap q-mb-xs">
               <GlyphMark :type="unlocked(c.id) ? 'open' : 'closed'" :size="18" :color="unlocked(c.id) ? '#7fd1ff' : '#56627a'" />
@@ -20,6 +22,7 @@
           </q-card-section>
         </q-card>
       </div>
+      </template>
 
       <h3 class="font-display text-h6 q-mt-xl q-mb-sm">{{ t('codex.endingsTitle') }} · {{ meta.endings.length }}/{{ ENDINGS.length }}</h3>
       <div class="row q-gutter-sm q-mb-xl">
@@ -52,6 +55,7 @@ const unlocked = id => meta.codex.includes(id)
 .title { font-size: clamp(28px, 4vw, 42px); font-weight: 300; letter-spacing: 0.06em; }
 .codex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .entry.locked { opacity: 0.55; }
+.book-title { letter-spacing: 0.08em; color: var(--ink-dim); }
 .entry { transition: transform 0.2s, box-shadow 0.25s, border-color 0.25s; animation: cardIn 0.5s ease-out backwards; }
 .entry:not(.locked):hover { transform: translateY(-2px); border-color: rgba(127, 209, 255, 0.4); box-shadow: 0 0 30px rgba(127, 209, 255, 0.12); }
 @for $i from 1 through 20 { .entry:nth-child(#{$i}) { animation-delay: #{$i * 35}ms; } }

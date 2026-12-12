@@ -1,79 +1,76 @@
 // ─────────────────────────────────────────────────────────────
 //  Pure game engine. Every function mutates a plain state object
 //  (reactive inside Pinia, plain in tests) and never touches the UI.
+//  Campaign-specific rules live in ./campaigns/*.
 // ─────────────────────────────────────────────────────────────
 
-import {
-  START_YEAR, YEARS_PER_TURN, START_ETA, AP_PER_TURN, ACTS,
-  TECHS, PROJECTS, ACTIONS, ELEVATOR_DISCOUNT
-} from './data.js'
-import { EVENTS, EVENT_MAP, RANDOM_EVENTS, RANDOM_CHANCE } from './events.js'
-import { projectDone, beaconEnding } from './rules.js'
+import { YEARS_PER_TURN, AP_PER_TURN } from './data.js'
+import { campaignOf, eventOf } from './campaigns/index.js'
+import { projectDone } from './rules.js'
+import { rand } from './rng.js'
+import * as B from './battle.js'
 
 export { projectDone }
+export const SAVE_VERSION = 2
 
-export const SAVE_VERSION = 1
-
-export function newGame () {
-  return {
+/**
+ * opts: { campaign: 'earth'|'choir', scenario: 'quiet'|'normal'|'loud', seed, daily, ngPlus }
+ */
+export function newGame (opts = {}) {
+  const campaign = opts.campaign || 'earth'
+  const s0 = { campaign }
+  const C = campaignOf(s0)
+  const sc = C.scenarios[opts.scenario || 'normal'] || {}
+  const year = C.startYear
+  const s = {
     v: SAVE_VERSION,
+    campaign,
+    scenario: opts.scenario || 'normal',
+    daily: opts.daily || null,
+    rng: (opts.seed ?? Math.floor(Math.random() * 2 ** 32)) >>> 0,
+    mods: { ...(sc.mods || {}) },
     turn: 1,
-    year: START_YEAR,
+    year,
     ap: AP_PER_TURN,
-    eta: START_ETA,
-    res: { science: 6, industry: 10, unity: 60, exposure: 0, dawn: 0, suspicion: 0 },
+    eta: sc.eta ?? C.eta,
+    startEta: sc.eta ?? C.eta,
+    res: { ...C.res, ...(sc.res || {}) },
     techs: {},
     projects: {},
-    flags: {},
+    flags: opts.ngPlus ? { ngPlus: true } : {},
     hiddenPlan: null,
     seen: [],
     lastFired: {},
     queue: [],
-    log: [{ turn: 1, year: START_YEAR, key: 'log.start' }],
+    log: [{ id: 0, turn: 1, year, key: campaign === 'choir' ? 'log.startChoir' : 'log.start' }],
     history: [],
+    battle: null,
     ending: null
   }
+  return s
 }
 
 // ───────── helpers ─────────
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 const flag = (s, f) => !!s.flags[f]
 
+export const techsOf = s => campaignOf(s).techs
+export const projectsOf = s => campaignOf(s).projects
+export const actionsOf = s => campaignOf(s).actions
+export const getEvent = (s, id) => eventOf(s, id)
+
 export function currentAct (s) {
-  let act = 1
-  for (const a of ACTS) if (s.turn >= a.from) act = a.id
+  let act = campaignOf(s).acts[0].id
+  for (const a of campaignOf(s).acts) if (s.turn >= a.from) act = a.id
   return act
 }
 
-function sumPerTurn (s, key) {
-  return TECHS.reduce((acc, t) => acc + (s.techs[t.id] && t.perTurn?.[key] ? t.perTurn[key] : 0), 0)
-}
-
 export function incomes (s) {
-  const science = 5 + sumPerTurn(s, 'science') + (s.res.unity >= 60 ? 2 : 0)
-  const industry = 6 + sumPerTurn(s, 'industry')
-  let exposure = 0
-  let dawn = 0
-  if (flag(s, 'whisper')) {
-    exposure = Math.max(1, 4 + sumPerTurn(s, 'exposureRate') + (flag(s, 'radioSilence') ? -1 : 0))
-    if (flag(s, 'truthShared')) {
-      dawn = -2
-    } else {
-      dawn = Math.max(0, 2 + sumPerTurn(s, 'dawnRate') + (s.res.unity < 40 ? 2 : 0) + (s.res.exposure >= 60 ? 1 : 0))
-    }
-  }
-  let unity = 0
-  if (s.turn > 6) unity -= 1
-  if (s.res.dawn >= 50) unity -= 1
-  const suspicion = s.hiddenPlan ? Math.round(s.res.exposure / 20) : 0
-  return { science, industry, exposure, dawn, unity, suspicion }
+  return campaignOf(s).incomes(s)
 }
 
 function normalize (s) {
-  s.res.unity = clamp(Math.round(s.res.unity), 0, 100)
-  s.res.exposure = clamp(Math.round(s.res.exposure), 0, 100)
-  s.res.dawn = clamp(Math.round(s.res.dawn), 0, 100)
-  s.res.suspicion = clamp(Math.round(s.res.suspicion), 0, 100)
+  for (const k of ['unity', 'exposure', 'dawn', 'suspicion']) s.res[k] = clamp(Math.round(s.res[k]), 0, 100)
   s.res.science = Math.max(0, Math.round(s.res.science))
   s.res.industry = Math.max(0, Math.round(s.res.industry))
 }
@@ -104,22 +101,23 @@ export function projectAvailable (s, p) {
 }
 
 export function stageCost (s, p) {
-  return Math.round(p.cost * (s.techs.elevator ? ELEVATOR_DISCOUNT : 1))
+  return Math.round(p.cost * campaignOf(s).discount(s))
 }
 
 export function actionAvailable (s, a) {
-  if (a.flag && !flag(s, a.flag)) return false
-  return true
+  return !(a.flag && !flag(s, a.flag))
 }
 
 export function canAfford (s, cost = {}) {
   return Object.entries(cost).every(([k, v]) => s.res[k] >= v)
 }
 
+const busy = s => !!s.ending || !!s.battle
+
 // ───────── player commands ─────────
 export function doAction (s, id) {
-  const a = ACTIONS.find(x => x.id === id)
-  if (!a || s.ending || s.ap < 1 || !actionAvailable(s, a) || !canAfford(s, a.cost)) return false
+  const a = actionsOf(s).find(x => x.id === id)
+  if (!a || busy(s) || s.ap < 1 || !actionAvailable(s, a) || !canAfford(s, a.cost)) return false
   for (const [k, v] of Object.entries(a.cost || {})) s.res[k] -= v
   applyEffects(s, a.gain)
   if (a.whisperGain && flag(s, 'whisper')) applyEffects(s, a.whisperGain)
@@ -131,8 +129,8 @@ export function doAction (s, id) {
 }
 
 export function research (s, id) {
-  const t = TECHS.find(x => x.id === id)
-  if (!t || s.ending || s.ap < 1 || !techAvailable(s, t) || s.res.science < t.cost) return false
+  const t = techsOf(s).find(x => x.id === id)
+  if (!t || busy(s) || s.ap < 1 || !techAvailable(s, t) || s.res.science < t.cost) return false
   s.res.science -= t.cost
   s.techs[id] = s.turn
   s.ap -= 1
@@ -144,20 +142,14 @@ export function research (s, id) {
 }
 
 export function build (s, id) {
-  const p = PROJECTS.find(x => x.id === id)
-  if (!p || s.ending || s.ap < 1 || !projectAvailable(s, p) || projectDone(s, id)) return false
+  const p = projectsOf(s).find(x => x.id === id)
+  if (!p || busy(s) || s.ap < 1 || !projectAvailable(s, p) || projectDone(s, id)) return false
   const cost = stageCost(s, p)
   if (s.res.industry < cost) return false
   s.res.industry -= cost
   s.projects[id] = (s.projects[id] || 0) + 1
   s.ap -= 1
-
-  // The Unspoken: building the secret plan openly leaks it; other work masks it.
-  if (s.hiddenPlan && p.plan) {
-    if (p.plan === s.hiddenPlan) s.res.suspicion += Math.round(14 * (1 + s.res.exposure / 100))
-    else s.res.suspicion -= 6
-  }
-
+  campaignOf(s).afterBuild(s, p)
   const done = projectDone(s, id)
   if (done && p.onDone) applyEffects(s, p.onDone)
   normalize(s)
@@ -167,15 +159,10 @@ export function build (s, id) {
 }
 
 export function endTurn (s) {
-  if (s.ending || s.queue.length) return false
+  if (busy(s) || s.queue.length) return false
   const inc = incomes(s)
-  s.res.science += inc.science
-  s.res.industry += inc.industry
-  s.res.exposure += inc.exposure
-  s.res.dawn += inc.dawn
-  s.res.unity += inc.unity
-  s.res.suspicion += inc.suspicion
-
+  for (const k of Object.keys(inc)) s.res[k] += inc[k]
+  campaignOf(s).onTurn?.(s)
   s.history.push({ turn: s.turn, year: s.year, ...s.res, eta: s.eta })
   s.turn += 1
   s.year += YEARS_PER_TURN
@@ -187,16 +174,34 @@ export function endTurn (s) {
   return true
 }
 
+// ───────── requiem map ─────────
+/** The player saw the wave with their own eyes on the requiem map. */
+export function mapInsight (s) {
+  if (!s || flag(s, 'mapInsight')) return false
+  s.flags.mapInsight = true
+  s.res.science += 10
+  log(s, 'log.mapInsight')
+  return true
+}
+
+export function discoverEcho (s, id) {
+  const f = 'echo_' + id
+  if (!s || flag(s, f)) return false
+  s.flags[f] = true
+  s.res.science += 3
+  log(s, 'log.echo', null, { name: `codex.entries.${id}.title` })
+  return true
+}
+
 // ───────── events ─────────
 export function eventChoices (s, id) {
-  const ev = EVENT_MAP[id]
-  return ev.choices.filter(c => !c.if || c.if(s))
+  return getEvent(s, id).choices.filter(c => !c.if || c.if(s))
 }
 
 export function resolveEvent (s, choiceId) {
   const id = s.queue[0]
   if (!id) return null
-  const ev = EVENT_MAP[id]
+  const ev = getEvent(s, id)
   const c = ev.choices.find(x => x.id === choiceId)
   if (!c || (c.if && !c.if(s))) return null
 
@@ -207,20 +212,24 @@ export function resolveEvent (s, choiceId) {
   for (const f of c.flags || []) s.flags[f] = true
   if (c.plan) s.hiddenPlan = c.plan
   let ending = c.ending || null
-  if (c.run) ending = c.run(s) || ending
+  let result = ev.puzzle ? (c.correct ? 'correct' : 'wrong') : c.id
+  if (c.run) {
+    const out = c.run(s)
+    if (typeof out === 'string') ending = out
+    else if (out?.result) result = out.result
+  }
   normalize(s)
 
-  const result = ev.puzzle ? (c.correct ? 'correct' : 'wrong') : c.id
-  log(s, 'log.event', null, { name: `events.${id}.title`, choice: ev.puzzle ? `events.${id}.r.${result}T` : `events.${id}.c.${c.id}` })
+  const choiceKey = ev.puzzle ? `events.${id}.r.${result}T` : `events.${id}.c.${c.id}`
+  log(s, 'log.event', null, { name: `events.${id}.title`, choice: choiceKey })
 
   if (ending) finish(s, ending)
   else afterChange(s)
   return { result, correct: !!c.correct, ending }
 }
 
-function queueEvents (s, newTurn = false) {
-  for (const ev of EVENTS) {
-    if (ev.random) continue
+function queueEvents (s) {
+  for (const ev of campaignOf(s).events) {
     if (s.queue.includes(ev.id)) continue
     const already = s.seen.includes(ev.id)
     if (already && !ev.repeat) continue
@@ -232,16 +241,28 @@ function queueEvents (s, newTurn = false) {
   }
 }
 
-// ───────── endings ─────────
-export function arrivalEnding (s) {
-  if (projectDone(s, 'beacon')) return beaconEnding(s)
-  if (projectDone(s, 'ark')) return 'exodus'
-  if (projectDone(s, 'fleet')) {
-    return s.hiddenPlan === 'trap' && !flag(s, 'planExposed') ? 'trap' : 'lastStand'
-  }
-  return 'silence'
+// At most one random "minor" event at the start of a turn, each once per game.
+function queueRandom (s) {
+  const C = campaignOf(s)
+  const pool = C.randomEvents.filter(ev => !s.seen.includes(ev.id) && ev.when(s))
+  if (!pool.length || rand(s) > C.randomChance) return
+  const ev = pool[Math.floor(rand(s) * pool.length)]
+  s.queue.push(ev.id)
+  s.seen.push(ev.id)
+  s.lastFired[ev.id] = s.turn
 }
 
+// ───────── battle of Saturn ─────────
+export function battleRound (s, formation) {
+  if (!s.battle || s.ending) return null
+  const rec = B.playRound(s, formation)
+  if (!rec) return null
+  log(s, 'log.battle', { n: rec.round }, { name: `battle.f.${formation}`, outcome: `battle.o.${rec.outcome}` })
+  if (B.battleOver(s)) finish(s, B.battleWon(s) ? 'trap' : 'lastStand')
+  return rec
+}
+
+// ───────── endings ─────────
 function finish (s, ending) {
   s.ending = ending
   s.queue = []
@@ -249,26 +270,20 @@ function finish (s, ending) {
 }
 
 function checkEndings (s) {
-  if (s.res.unity <= 0) return finish(s, 'collapse')
-  if (s.res.dawn >= 100) return finish(s, 'dawn')
-  if (s.eta <= 0) return finish(s, arrivalEnding(s))
-}
-
-// At most one random "minor" event at the start of a turn, each once per game.
-function queueRandom (s, rnd) {
-  const pool = RANDOM_EVENTS.filter(ev => !s.seen.includes(ev.id) && ev.when(s))
-  if (!pool.length || rnd() > RANDOM_CHANCE) return
-  const ev = pool[Math.floor(rnd() * pool.length)]
-  s.queue.push(ev.id)
-  s.seen.push(ev.id)
-  s.lastFired[ev.id] = s.turn
+  if (s.battle) return
+  const e = campaignOf(s).checkEnding(s)
+  if (e === 'battle') {
+    s.battle = B.newBattle()
+    s.queue = []
+    log(s, 'log.battleStart')
+  } else if (e) finish(s, e)
 }
 
 function afterChange (s, newTurn = false) {
   checkEndings(s)
-  if (s.ending) return
+  if (s.ending || s.battle) return
   queueEvents(s)
-  if (newTurn) queueRandom(s, Math.random)
+  if (newTurn) queueRandom(s)
 }
 
 /** Call once after newGame() to queue the prologue. */

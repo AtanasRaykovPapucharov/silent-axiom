@@ -138,6 +138,29 @@ const SOUNDS = {
   endingGood: () => {
     chord([130.81, 196, 261.63, 329.63, 392, 523.25], { spread: 0.18, dur: 5, gain: 0.07, attack: 0.4, type: 'triangle' })
   },
+  warp: () => {
+    noise({ dur: 2.4, gain: 0.09, from: 120, to: 7000, q: 0.6 })
+    tone(55, { dur: 2.6, gain: 0.18, glide: 220, attack: 0.3 })
+    tone(110, { at: 0.4, dur: 2.2, gain: 0.05, type: 'triangle', glide: 880 })
+    chord([523.25, 783.99, 1046.5], { at: 1.6, spread: 0.12, dur: 1.6, gain: 0.03 })
+  },
+  laser: () => {
+    for (let i = 0; i < 5; i++) tone(1800 - i * 120, { at: i * 0.07, dur: 0.18, gain: 0.025, type: 'square', glide: 300 })
+  },
+  explosion: () => {
+    noise({ dur: 1.6, gain: 0.16, from: 1800, to: 60, type: 'lowpass', q: 0.7 })
+    tone(48, { dur: 1.4, gain: 0.3, glide: 28 })
+  },
+  horn: () => {
+    chord([98, 146.83, 196], { dur: 2.4, gain: 0.09, type: 'sawtooth', attack: 0.4, spread: 0.05 })
+  },
+  frost: () => {
+    noise({ dur: 2.5, gain: 0.05, from: 6000, to: 9000, q: 4 })
+    chord([1318.5, 1567.98, 1975.5, 2637], { spread: 0.25, dur: 2.4, gain: 0.02 })
+  },
+  glitch: () => {
+    for (let i = 0; i < 6; i++) tone(200 + Math.random() * 2000, { at: i * 0.035, dur: 0.04, gain: 0.02, type: 'square' })
+  },
   endingBad: () => {
     chord([65.41, 98, 116.54, 155.56], { spread: 0.25, dur: 5, gain: 0.1, attack: 0.5 })
     noise({ at: 0.2, dur: 3, gain: 0.03, from: 2000, to: 150, type: 'lowpass' })
@@ -198,6 +221,38 @@ export function stopAmbient () {
   a.out.gain.setTargetAtTime(0, ctx.currentTime, 0.4)
   setTimeout(() => { a.oscs.forEach(o => o.stop()); a.lfo.stop(); a.tOsc.stop() }, 2000)
   clearInterval(tickTimer)
+  clearInterval(arpTimer)
+}
+
+// ───────── act layers & crisis heartbeat ─────────
+const ACT_ROOTS = { 1: 55, 2: 51.91, 3: 48.99, c1: 61.74, c2: 58.27, c3: 65.41 }
+let arpTimer = null
+let beatTimer = null
+
+/** Each act re-tunes the drone; Act III and the Choir's exodus add a slow bell arpeggio. */
+export function setAct (act) {
+  if (!amb) return
+  const root = ACT_ROOTS[act] || 55
+  const ratios = [1, 1.498, 2.005, 2.997]
+  amb.oscs.forEach((o, i) => o.frequency.setTargetAtTime(root * ratios[i], ctx.currentTime, 2.5))
+  clearInterval(arpTimer)
+  if (act === 3 || act === 'c3') {
+    const notes = [4, 4.76, 6, 7.13].map(r => root * r * 2)
+    let k = 0
+    arpTimer = setInterval(() => { if (amb) tone(notes[k++ % notes.length], { dur: 2.2, gain: 0.018, dest: amb.out }) }, 2300)
+  }
+}
+
+/** Low heartbeat while something is in danger. */
+export function setCrisis (on) {
+  clearInterval(beatTimer)
+  beatTimer = null
+  if (!on) return
+  beatTimer = setInterval(() => {
+    if (!ctx || !state.sfx) return
+    tone(52, { dur: 0.25, gain: 0.12, glide: 40 })
+    tone(52, { at: 0.28, dur: 0.3, gain: 0.08, glide: 38 })
+  }, 1300)
 }
 
 /** 0 = calm, 1 = the fleet is here and everything is on fire. */

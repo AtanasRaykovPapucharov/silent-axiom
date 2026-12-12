@@ -124,3 +124,58 @@ export function makeGlowTexture (inner = 'rgba(255,255,255,1)', outer = 'rgba(25
   ctx.fillRect(0, 0, 128, 128)
   return toTexture(c)
 }
+
+/** Rocky planet texture between two colours (Mars, the Choir's world). */
+export function makeTintedTexture (w = 256, light = [200, 200, 200], dark = [80, 80, 80]) {
+  const h = w / 2
+  const c = canvas(w, h); const ctx = c.getContext('2d'); const img = ctx.createImageData(w, h)
+  for (let y = 0; y < h; y++) {
+    const lat = (y / h) * Math.PI - Math.PI / 2
+    for (let x = 0; x < w; x++) {
+      const lon = (x / w) * Math.PI * 2
+      const px = Math.cos(lat) * Math.cos(lon); const py = Math.sin(lat); const pz = Math.cos(lat) * Math.sin(lon)
+      const n = fbm(px * 3 + 5, py * 3, pz * 3 - 2, 5)
+      const col = mix(dark, light, Math.min(1, Math.max(0, (n - 0.3) * 2)))
+      const i = (y * w + x) * 4
+      img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  return toTexture(c)
+}
+
+/** Banded gas-giant texture (Saturn). */
+export function makeBandsTexture (w = 512) {
+  const h = w / 2
+  const c = canvas(w, h); const ctx = c.getContext('2d'); const img = ctx.createImageData(w, h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const lon = (x / w) * Math.PI * 2
+      const v = y / h
+      const n = fbm(Math.cos(lon) * 2, v * 22, Math.sin(lon) * 2, 4)
+      const band = 0.5 + 0.5 * Math.sin(v * 40 + n * 6)
+      const col = mix([150, 120, 80], [235, 214, 170], band * 0.8 + n * 0.2)
+      const i = (y * w + x) * 4
+      img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  return toTexture(c)
+}
+
+/** Radial ring alpha strip (Saturn's rings) — u runs inner → outer edge. */
+export function makeRingTexture (w = 512) {
+  const c = canvas(w, 8); const ctx = c.getContext('2d'); const img = ctx.createImageData(w, 8)
+  for (let x = 0; x < w; x++) {
+    const u = x / w
+    const gaps = 0.55 + 0.45 * Math.sin(u * 90) * Math.sin(u * 23 + 1)
+    const a = Math.max(0, Math.min(1, gaps * (u > 0.62 && u < 0.66 ? 0.08 : 1) * (0.4 + 0.6 * Math.sin(u * Math.PI))))
+    const shade = 170 + 60 * Math.sin(u * 37)
+    for (let y = 0; y < 8; y++) {
+      const i = (y * w + x) * 4
+      img.data[i] = shade; img.data[i + 1] = shade * 0.92; img.data[i + 2] = shade * 0.8; img.data[i + 3] = a * 230
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  return toTexture(c)
+}

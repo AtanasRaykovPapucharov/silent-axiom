@@ -1,7 +1,9 @@
 import bgBase from './bg/index.js'
 import bgExtra from './bg/extra.js'
+import bgBook2 from './bg/book2.js'
 import enBase from './en/index.js'
 import enExtra from './en/extra.js'
+import enBook2 from './en/book2.js'
 
 function merge (a, b) {
   const out = { ...a }
@@ -11,7 +13,7 @@ function merge (a, b) {
   return out
 }
 
-export const bg = merge(bgBase, bgExtra)
-export const en = merge(enBase, enExtra)
+export const bg = merge(merge(bgBase, bgExtra), bgBook2)
+export const en = merge(merge(enBase, enExtra), enBook2)
 
 export default { bg, en }

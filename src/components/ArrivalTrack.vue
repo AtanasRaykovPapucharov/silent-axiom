@@ -1,8 +1,8 @@
 <template>
   <div class="arrival-track glass row items-center no-wrap">
     <div class="end column items-center">
-      <GlyphMark type="closed" :size="14" color="#9bb8ff" />
-      <span>{{ t('hud.morena') }}</span>
+      <GlyphMark type="closed" :size="14" :color="wave ? '#b08cff' : '#9bb8ff'" />
+      <span>{{ wave ? t('hud.wave') : t('hud.morena') }}</span>
     </div>
     <div class="line col">
       <div class="trail" :style="{ width: pct + '%' }" />
@@ -12,8 +12,8 @@
       </div>
     </div>
     <div class="end column items-center">
-      <span class="earth-dot" />
-      <span>{{ t('hud.earth') }}</span>
+      <span class="earth-dot" :class="{ morena: wave }" />
+      <span>{{ wave ? t('hud.morena') : t('hud.earth') }}</span>
     </div>
     <div class="eta q-ml-sm tabular" :class="{ hot: eta <= 30 }">{{ t('hud.years', { n: Math.max(0, eta) }) }}</div>
   </div>
@@ -24,7 +24,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import GlyphMark from './GlyphMark.vue'
 
-const props = defineProps({ progress: { type: Number, default: 0 }, eta: { type: Number, default: 180 } })
+const props = defineProps({ progress: { type: Number, default: 0 }, eta: { type: Number, default: 180 }, wave: { type: Boolean, default: false } })
 const { t } = useI18n()
 const pct = computed(() => Math.round(Math.min(1, Math.max(0, props.progress)) * 100))
 const marks = [25, 50, 75]
@@ -38,6 +38,7 @@ const marks = [25, 50, 75]
 .ship { position: absolute; top: -8px; margin-left: -7px; color: var(--c-eta); transition: left 1.2s ease;
   filter: drop-shadow(0 0 6px var(--c-eta)); animation: blink 2.2s ease-in-out infinite; }
 .earth-dot { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8fd0ff, #1d5d86); box-shadow: 0 0 8px #4aa8ff; }
+.earth-dot.morena { background: radial-gradient(circle at 35% 35%, #ffd0a8, #8a4a2a); box-shadow: 0 0 8px #ff9a5a; }
 .eta { font-size: 13px; color: var(--c-eta); font-weight: 600; &.hot { animation: blink 1s infinite; } }
 @keyframes blink { 50% { opacity: 0.55; } }
 </style>

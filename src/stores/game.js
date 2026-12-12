@@ -2,42 +2,40 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import * as E from '@/game/engine.js'
-import { TECHS, PROJECTS, ACTIONS } from '@/game/data.js'
-import { EVENT_MAP } from '@/game/events.js'
 import { CODEX } from '@/game/codex.js'
 import { scoreRun } from '@/game/rules.js'
+import { todaySeed } from '@/game/rng.js'
+import { availableFormations, readChance } from '@/game/battle.js'
 import { useMetaStore } from './meta.js'
 
 const SAVE_KEY = 'silent-axiom.save'
 
 export const useGameStore = defineStore('game', () => {
   const s = ref(null)
-  const lastResult = ref(null) // { eventId, result, correct, ending }
+  const lastResult = ref(null)   // { eventId, result, correct, ending, diff }
   const freshCodex = ref([])
-  const turnSummary = ref(null) // { year, diff } shown by the turn-transition overlay
-  const runResult = ref(null)   // { total, rank, parts, newBest }
+  const turnSummary = ref(null)  // { year, diff, id } for the turn-transition overlay
+  const runResult = ref(null)    // { total, rank, parts, newBest }
+  const lastRound = ref(null)    // last battle round record
 
   // ───── persistence ─────
   function save () {
     if (!s.value) return
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(s.value)) } catch { /* ignore */ }
   }
-  function hasSave () {
+  function readSave () {
     try {
       const raw = JSON.parse(localStorage.getItem(SAVE_KEY))
-      return !!raw && raw.v === E.SAVE_VERSION && !raw.ending
-    } catch { return false }
+      return raw && raw.v === E.SAVE_VERSION ? raw : null
+    } catch { return null }
   }
+  const hasSave = () => { const r = readSave(); return !!r && !r.ending }
   function load () {
-    try {
-      const raw = JSON.parse(localStorage.getItem(SAVE_KEY))
-      if (raw && raw.v === E.SAVE_VERSION) {
-        s.value = raw
-        runResult.value = raw.ending ? { ...scoreRun(raw), newBest: false } : null
-        return true
-      }
-    } catch { /* ignore */ }
-    return false
+    const raw = readSave()
+    if (!raw) return false
+    s.value = raw
+    runResult.value = raw.ending ? { ...scoreRun(raw), newBest: false } : null
+    return true
   }
   function clearSave () {
     try { localStorage.removeItem(SAVE_KEY) } catch { /* ignore */ }
@@ -48,11 +46,12 @@ export const useGameStore = defineStore('game', () => {
     const ids = CODEX.filter(c => c.unlock(s.value, meta.endings)).map(c => c.id)
     if (s.value.ending && !runResult.value) {
       const sc = scoreRun(s.value)
-      runResult.value = { ...sc, newBest: meta.recordRun(s.value.ending, sc.total) }
+      runResult.value = { ...sc, newBest: meta.recordRun(s.value.ending, sc.total, s.value.daily) }
     }
     if (s.value.ending) {
       meta.addEnding(s.value.ending)
       if (s.value.ending === 'twoChoirs') ids.push('coda')
+      if (s.value.ending === 'choirBridge') ids.push('bridge')
     }
     const fresh = meta.unlock(ids)
     if (fresh.length) freshCodex.value = [...freshCodex.value, ...fresh]
@@ -60,14 +59,26 @@ export const useGameStore = defineStore('game', () => {
   }
 
   // ───── commands ─────
-  function newGame () {
-    s.value = E.start(E.newGame())
+  /** opts: { campaign, scenario, daily } — New Game+ is automatic after the first run. */
+  function newGame (opts = {}) {
+    const meta = useMetaStore()
+    const daily = opts.daily ? todaySeed() : null
+    const scenario = daily ? ['quiet', 'normal', 'loud'][daily % 3] : (opts.scenario || 'normal')
+    s.value = E.start(E.newGame({
+      campaign: daily ? 'earth' : (opts.campaign || 'earth'),
+      scenario,
+      seed: daily ?? undefined,
+      daily,
+      ngPlus: meta.runs > 0
+    }))
     lastResult.value = null
     freshCodex.value = []
     turnSummary.value = null
     runResult.value = null
+    lastRound.value = null
     sync()
   }
+
   const wrap = fn => (...args) => {
     if (!s.value) return false
     const ok = fn(s.value, ...args)
@@ -77,6 +88,15 @@ export const useGameStore = defineStore('game', () => {
   const act = wrap(E.doAction)
   const research = wrap(E.research)
   const build = wrap(E.build)
+  const mapInsight = wrap(E.mapInsight)
+
+  function discoverEcho (id) {
+    const meta = useMetaStore()
+    if (s.value) wrap(E.discoverEcho)(id)
+    const fresh = meta.unlock([id])
+    if (fresh.length && !s.value) freshCodex.value = [...freshCodex.value, ...fresh]
+  }
+
   const snapshot = () => ({ ...s.value.res, eta: s.value.eta })
   const diffFrom = before => {
     const after = snapshot()
@@ -111,18 +131,27 @@ export const useGameStore = defineStore('game', () => {
   }
   function dismissResult () { lastResult.value = null }
 
+  function battleRound (formation) {
+    if (!s.value?.battle) return null
+    const rec = E.battleRound(s.value, formation)
+    if (rec) { lastRound.value = rec; sync() }
+    return rec
+  }
+
   // ───── getters ─────
-  const act_ = computed(() => (s.value ? E.currentAct(s.value) : 1))
+  const campaign = computed(() => s.value?.campaign || 'earth')
+  const currentAct = computed(() => (s.value ? E.currentAct(s.value) : 1))
+  const getEvent = id => (s.value ? E.getEvent(s.value, id) : null)
   const currentEvent = computed(() => {
     const id = s.value?.queue[0]
-    return id ? EVENT_MAP[id] : null
+    return id ? E.getEvent(s.value, id) : null
   })
   const currentChoices = computed(() => (currentEvent.value ? E.eventChoices(s.value, currentEvent.value.id) : []))
   const income = computed(() => (s.value ? E.incomes(s.value) : null))
 
   const techList = computed(() => {
     if (!s.value) return []
-    return TECHS.map(t => ({
+    return E.techsOf(s.value).map(t => ({
       ...t,
       done: !!s.value.techs[t.id],
       available: E.techAvailable(s.value, t),
@@ -133,7 +162,7 @@ export const useGameStore = defineStore('game', () => {
 
   const projectList = computed(() => {
     if (!s.value) return []
-    return PROJECTS.map(p => ({
+    return E.projectsOf(s.value).map(p => ({
       ...p,
       progress: s.value.projects[p.id] || 0,
       done: E.projectDone(s.value, p.id),
@@ -146,7 +175,7 @@ export const useGameStore = defineStore('game', () => {
 
   const actionList = computed(() => {
     if (!s.value) return []
-    return ACTIONS.filter(a => E.actionAvailable(s.value, a)).map(a => ({
+    return E.actionsOf(s.value).filter(a => E.actionAvailable(s.value, a)).map(a => ({
       ...a,
       affordable: E.canAfford(s.value, a.cost)
     }))
@@ -154,14 +183,17 @@ export const useGameStore = defineStore('game', () => {
 
   const fleetProgress = computed(() => {
     if (!s.value) return 0
-    return Math.min(1, Math.max(0, 1 - s.value.eta / 180))
+    return Math.min(1, Math.max(0, 1 - s.value.eta / (s.value.startEta || 180)))
   })
 
+  const formations = computed(() => (s.value?.battle ? availableFormations(s.value) : []))
+  const enemyReads = computed(() => (s.value ? readChance(s.value) : 0))
+
   return {
-    s, lastResult, freshCodex, turnSummary, runResult,
-    save, load, hasSave, clearSave,
-    newGame, act, research, build, endTurn, choose, dismissResult,
-    currentAct: act_, currentEvent, currentChoices, income,
-    techList, projectList, actionList, fleetProgress
+    s, lastResult, freshCodex, turnSummary, runResult, lastRound,
+    save, load, hasSave, readSave, clearSave,
+    newGame, act, research, build, endTurn, choose, dismissResult, battleRound, mapInsight, discoverEcho,
+    campaign, currentAct, getEvent, currentEvent, currentChoices, income,
+    techList, projectList, actionList, fleetProgress, formations, enemyReads
   }
 })

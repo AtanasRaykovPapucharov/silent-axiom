@@ -1,14 +1,16 @@
 // Shared rule helpers (no imports from engine/events → no cycles)
-import { PROJECTS } from './data.js'
+import { CAMPAIGN_PROJECTS } from './projects-index.js'
 
 export const hasFlag = (s, f) => !!s.flags[f]
 
 export function projectDone (s, id) {
-  const p = PROJECTS.find(x => x.id === id)
+  const p = CAMPAIGN_PROJECTS[id]
   return (s.projects[id] || 0) >= p.stages
 }
 
-export const puzzlesSolved = s => ['p1', 'p2', 'p3'].filter(p => hasFlag(s, p)).length
+export const PUZZLE_FLAGS = { earth: ['p1', 'p2', 'p3'], choir: ['cp1', 'cp2'] }
+export const puzzleFlags = s => PUZZLE_FLAGS[s.campaign || 'earth']
+export const puzzlesSolved = s => puzzleFlags(s).filter(p => hasFlag(s, p)).length
 
 /** Outcome of holding the Beacon as a deterrent. */
 export function beaconEnding (s) {
@@ -32,7 +34,8 @@ export function trueEndingMissing (s) {
 // ───── Score: rewards how well humanity came through, not only which door it took ─────
 const ENDING_BASE = {
   twoChoirs: 1000, deterrence: 700, exodus: 560, trap: 500, silence: 320,
-  lastStand: 220, requiem: 160, dawn: 100, collapse: 60
+  lastStand: 220, requiem: 160, dawn: 100, collapse: 60,
+  choirBridge: 1000, choirMany: 620, choirLoud: 420, choirShattered: 100, choirSilenced: 80
 }
 
 export function scoreRun (s) {
@@ -40,7 +43,10 @@ export function scoreRun (s) {
     ending: ENDING_BASE[s.ending] || 0,
     unity: s.res.unity * 3,
     puzzles: puzzlesSolved(s) * 80,
-    truth: (hasFlag(s, 'truthKnown') ? 100 : 0) + (hasFlag(s, 'teach') ? 50 : 0) + (hasFlag(s, 'elenaSleeps') ? 50 : 0),
+    truth: s.campaign === 'choir'
+      ? (hasFlag(s, 'shard') ? 80 : 0) + (hasFlag(s, 'honest') ? 70 : 0) + (hasFlag(s, 'mapInsight') ? 50 : 0)
+      : (hasFlag(s, 'truthKnown') ? 100 : 0) + (hasFlag(s, 'teach') ? 50 : 0) + (hasFlag(s, 'elenaSleeps') ? 50 : 0) + (hasFlag(s, 'mapInsight') ? 30 : 0),
+    scenario: s.scenario === 'loud' ? 150 : s.scenario === 'quiet' ? -100 : 0,
     secrecy: -Math.round((s.res.exposure + s.res.dawn) / 2)
   }
   const total = Math.max(0, Object.values(parts).reduce((a, b) => a + b, 0))

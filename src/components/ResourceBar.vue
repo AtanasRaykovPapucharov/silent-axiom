@@ -13,7 +13,7 @@
       :style="{ '--c': `var(--c-${r.key})` }"
     >
       <div class="res-label row items-center no-wrap">
-        <q-icon :name="RES_META[r.key].icon" size="13px" class="q-mr-xs" />{{ t('res.' + r.key) }}
+        <q-icon :name="RES_META[r.key].icon" size="13px" class="q-mr-xs" />{{ label(r.key) }}
       </div>
       <div class="res-value">
         <AnimatedNumber :value="r.value" /><span v-if="r.max" class="text-faint">/{{ r.max }}</span>
@@ -25,7 +25,7 @@
           {{ p.v > 0 ? '+' : '' }}{{ p.v }}
         </span>
       </transition-group>
-      <q-tooltip>{{ t('resHelp.' + r.key) }}<template v-if="r.delta"> ({{ r.delta > 0 ? '+' : '' }}{{ r.delta }} {{ t('hud.perTurn') }})</template></q-tooltip>
+      <q-tooltip>{{ help(r.key) }}<template v-if="r.delta"> ({{ r.delta > 0 ? '+' : '' }}{{ r.delta }} {{ t('hud.perTurn') }})</template></q-tooltip>
     </div>
 
     <template v-if="s.hiddenPlan">
@@ -47,8 +47,10 @@ import { useI18n } from 'vue-i18n'
 import { useGameStore } from '@/stores/game'
 import AnimatedNumber from './AnimatedNumber.vue'
 import { RES_META, isGood, DANGER } from '@/game/ui.js'
+import { useRes } from '@/composables/useRes'
 
 const { t } = useI18n()
+const { label, help } = useRes()
 const game = useGameStore()
 const s = computed(() => game.s)
 const peek = ref(false)
@@ -59,7 +61,8 @@ let popId = 0
 const visible = computed(() => {
   const inc = game.income || {}
   const keys = ['science', 'industry', 'unity']
-  if (s.value.flags.whisper) keys.push('exposure', 'dawn')
+  if (s.value.campaign === 'choir') keys.push('exposure', 'dawn')
+  else if (s.value.flags.whisper) keys.push('exposure', 'dawn')
   if (s.value.hiddenPlan) keys.push('suspicion')
   return keys.map(k => ({
     key: k,

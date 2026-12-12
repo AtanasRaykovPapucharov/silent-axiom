@@ -32,7 +32,10 @@ watch(() => props.quality, create)
 
 defineExpose({
   focus: name => scene?.focus(name),
-  pulse: (color, size) => scene?.pulse(color, size)
+  pulse: (color, size) => scene?.pulse(color, size),
+  warp: d => scene?.warp(d),
+  timelapse: () => scene?.timelapse(),
+  oortSkirmish: () => scene?.oortSkirmish()
 })
 </script>
 

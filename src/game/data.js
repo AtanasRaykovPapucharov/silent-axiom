@@ -37,10 +37,11 @@ export const TECHS = [
  * plan: which secret plan of the Unspoken this project betrays.
  */
 export const PROJECTS = [
-  { id: 'shelters', stages: 3, cost: 10, req: [], onDone: { unity: 10 } },
-  { id: 'fleet', stages: 6, cost: 20, req: ['drive'], flag: 'unspoken', plan: 'trap' },
-  { id: 'ark', stages: 6, cost: 24, req: ['drive', 'hibernation'], flag: 'unspoken', plan: 'exodus' },
-  { id: 'beacon', stages: 5, cost: 26, req: ['gravity'], flag: 'unspoken', plan: 'beacon' }
+  { id: 'shelters', stages: 3, cost: 10, req: [], onDone: { unity: 10 }, place: 'close' },
+  { id: 'mars', stages: 3, cost: 14, req: ['fusion'], onDone: { unity: 5 }, perTurn: { science: 3 }, place: 'mars' },
+  { id: 'fleet', stages: 6, cost: 20, req: ['drive'], flag: 'unspoken', plan: 'trap', place: 'belt' },
+  { id: 'ark', stages: 6, cost: 24, req: ['drive', 'hibernation'], flag: 'unspoken', plan: 'exodus', place: 'beacon' },
+  { id: 'beacon', stages: 5, cost: 26, req: ['gravity'], flag: 'unspoken', plan: 'beacon', place: 'beacon' }
 ]
 
 /** Council decrees — cost 1 action point each. */

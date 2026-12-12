@@ -19,6 +19,7 @@ export const useMetaStore = defineStore('meta', () => {
   const volume = ref(saved.volume ?? 0.8)
   const runs = ref(saved.runs || 0)
   const best = ref(saved.best || {}) // ending id → best score
+  const daily = ref(saved.daily || {}) // 'YYYYMMDD' → best score that day
   const codex = ref(saved.codex || [])
   const endings = ref(saved.endings || [])
 
@@ -27,11 +28,11 @@ export const useMetaStore = defineStore('meta', () => {
       localStorage.setItem(KEY, JSON.stringify({
         locale: locale.value, quality: quality.value, sound: sound.value,
         motion: motion.value, codex: codex.value, endings: endings.value,
-        sfx: sfx.value, volume: volume.value, runs: runs.value, best: best.value
+        sfx: sfx.value, volume: volume.value, runs: runs.value, best: best.value, daily: daily.value
       }))
     } catch { /* storage unavailable — play on without persistence */ }
   }
-  watch([locale, quality, sound, motion, codex, endings, sfx, volume, runs, best], persist, { deep: true })
+  watch([locale, quality, sound, motion, codex, endings, sfx, volume, runs, best, daily], persist, { deep: true })
 
   function unlock (ids) {
     const fresh = ids.filter(id => !codex.value.includes(id))
@@ -44,8 +45,9 @@ export const useMetaStore = defineStore('meta', () => {
   }
 
   /** Records a finished run; returns true if it is a new personal best for that ending. */
-  function recordRun (ending, score) {
+  function recordRun (ending, score, dailySeed = null) {
     runs.value += 1
+    if (dailySeed && score > (daily.value[dailySeed] || 0)) daily.value = { ...daily.value, [dailySeed]: score }
     const prev = best.value[ending] || 0
     if (score > prev) {
       best.value = { ...best.value, [ending]: score }
@@ -58,8 +60,9 @@ export const useMetaStore = defineStore('meta', () => {
     codex.value = []
     endings.value = []
     best.value = {}
+    daily.value = {}
     runs.value = 0
   }
 
-  return { locale, quality, sound, motion, sfx, volume, runs, best, codex, endings, unlock, addEnding, recordRun, resetProgress }
+  return { locale, quality, sound, motion, sfx, volume, runs, best, daily, codex, endings, unlock, addEnding, recordRun, resetProgress }
 })

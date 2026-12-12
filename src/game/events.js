@@ -12,6 +12,7 @@
 
 import { PROJECTS } from './data.js'
 import { beaconEnding } from './rules.js'
+import { rand } from './rng.js'
 
 const F = (s, f) => !!s.flags[f]
 const T = (s, id) => !!s.techs[id]
@@ -29,7 +30,9 @@ export const EVENTS = [
     when: s => s.turn >= 1,
     choices: [
       { id: 'publish', effects: { unity: 5, science: 4 }, flags: ['public'] },
-      { id: 'classify', effects: { science: 8, unity: -2 }, flags: ['classified'] }
+      { id: 'classify', effects: { science: 8, unity: -2 }, flags: ['classified'] },
+      // New Game+: Elena dreams of a world that already ended once
+      { id: 'remember', if: s => F(s, 'ngPlus'), effects: { science: 12, unity: 3 }, flags: ['remember', 'classified'] }
     ]
   },
   {
@@ -133,7 +136,7 @@ export const EVENTS = [
   {
     id: 'elenaNote',
     act: 2,
-    when: s => s.turn >= 20 && F(s, 'unspoken'),
+    when: s => s.turn >= (F(s, 'remember') ? 17 : 20) && F(s, 'unspoken'),
     flags: ['hint1'],
     choices: [
       { id: 'sleep', if: s => T(s, 'hibernation'), effects: { unity: 3 }, flags: ['elenaSleeps'] },
@@ -185,6 +188,24 @@ export const EVENTS = [
     choices: [
       { id: 'teach', effects: { dawn: -10, exposure: 8 }, flags: ['teach'] },
       { id: 'refuse', effects: { unity: 6 }, flags: ['refuse'] }
+    ]
+  },
+
+  {
+    id: 'oort',
+    act: 2,
+    when: s => s.turn >= 18 && F(s, 'fleetKnown') && T(s, 'drive'),
+    choices: [
+      {
+        id: 'strike',
+        results: ['win', 'lose'],
+        run: s => {
+          const win = rand(s) < 0.7 - s.res.exposure / 180
+          if (win) { s.res.science += 14; s.eta += 10; s.flags.oortWin = true } else { s.res.industry -= 10; s.res.unity -= 4 }
+          return { result: win ? 'win' : 'lose' }
+        }
+      },
+      { id: 'watch', effects: { science: 8 } }
     ]
   },
 

@@ -67,6 +67,9 @@
             <div class="col">
               <div class="row items-center q-gutter-xs">
                 <span class="text-weight-medium">{{ t(`projects.${p.id}.name`) }}</span>
+                <q-btn v-if="p.place" flat round dense size="xs" icon="travel_explore" color="primary" @click="$emit('focus', p.place)">
+                  <q-tooltip>{{ t('ui.show') }}</q-tooltip>
+                </q-btn>
                 <q-icon v-if="p.secret === 'betrays'" name="visibility" color="negative" size="16px">
                   <q-tooltip>{{ t('ui.planBetrays') }}</q-tooltip>
                 </q-icon>
@@ -108,7 +111,7 @@
 
     <!-- Advisor -->
     <transition name="advisor" mode="out-in">
-      <div :key="advice.key" class="advisor row no-wrap items-start" :class="advice.level">
+      <div :key="advice.key" class="advisor row no-wrap items-start" :class="[advice.level, { lie: advice.lie }]">
         <q-icon :name="advice.level === 'warn' ? 'warning_amber' : 'tips_and_updates'" size="18px" class="q-mr-sm q-mt-xs" />
         <div class="col text-caption">{{ advice.text }}</div>
       </div>
@@ -137,8 +140,9 @@ import { useGameStore } from '@/stores/game'
 import EffectChips from './EffectChips.vue'
 import { sfx } from '@/composables/audio'
 import { DANGER } from '@/game/ui.js'
+import { hash01 } from '@/game/rng.js'
 
-defineEmits(['end-turn'])
+defineEmits(['end-turn', 'focus'])
 const { t } = useI18n()
 const game = useGameStore()
 const tab = ref('actions')
@@ -180,6 +184,20 @@ const advice = computed(() => {
   const s = game.s
   const r = s.res
   const say = (key, level = 'info', params = {}) => ({ key, level, text: t('advisor.' + key, params) })
+  if (s.campaign === 'choir') {
+    if (s.turn === 1 && s.ap === 3) return say('cWelcome')
+    if (r.unity < 25) return say('cLowHarmony', 'warn')
+    if (r.exposure >= 70) return say('cBright', 'warn')
+    if (r.dawn >= 80) return say('cSeparate', 'warn')
+    if (s.eta <= 30) return say('cWave', 'warn', { n: s.eta })
+    if (noAp.value) return say('endTurn')
+    if (s.flags.goal && r.dawn < 35) return say('cNeedSeparate')
+  }
+  // The Whisper sometimes speaks through the advisor. Attentive players notice the glitch.
+  if (s.campaign !== 'choir' && s.flags.whisper && r.exposure >= 55 && hash01(s.turn, s.startEta || 1) < 0.35) {
+    const k = 1 + Math.floor(hash01(s.turn, 7) * 4)
+    return { ...say('lie' + k), lie: true }
+  }
   if (s.turn === 1 && s.ap === 3) return say('welcome')
   if (DANGER.unity(r.unity)) return say('lowUnity', 'warn')
   if (s.flags.whisper && DANGER.dawn(r.dawn)) return say('highDawn', 'warn')
@@ -240,6 +258,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   margin: 0 8px 8px; padding: 8px 10px; border-radius: 10px; color: #cfe9ff;
   background: rgba(127, 209, 255, 0.07); border: 1px solid rgba(127, 209, 255, 0.18);
   &.warn { color: #ffd2da; background: rgba(255, 92, 122, 0.08); border-color: rgba(255, 92, 122, 0.3); }
+  &.lie { color: #c9ffe0; border-color: rgba(99, 255, 158, 0.3); background: rgba(99, 255, 158, 0.05); animation: lieGlitch 3.2s steps(1) infinite; }
+}
+@keyframes lieGlitch {
+  0%, 86%, 100% { transform: none; clip-path: none; filter: none; }
+  87% { transform: translateX(-3px); clip-path: inset(10% 0 55% 0); filter: hue-rotate(60deg); }
+  89% { transform: translateX(3px); clip-path: inset(50% 0 10% 0); }
+  91% { transform: translateX(-1px); filter: blur(0.6px); }
 }
 .advisor-enter-active, .advisor-leave-active { transition: all 0.25s; }
 .advisor-enter-from { opacity: 0; transform: translateY(4px); }

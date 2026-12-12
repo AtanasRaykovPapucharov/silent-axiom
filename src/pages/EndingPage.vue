@@ -10,7 +10,9 @@
       <div class="glass q-pa-lg q-mt-md">
         <p v-for="(para, i) in paragraphs" :key="i" class="story-text reveal" :style="{ '--d': (0.6 + i * 1.1) + 's' }">{{ para }}</p>
         <div class="coda-sep q-my-lg reveal" :style="{ '--d': codaDelay + 's' }"><GlyphMark type="open" :size="20" color="#56627a" /></div>
-        <p v-for="(para, i) in codaParas" :key="'c' + i" class="story-text coda reveal" :style="{ '--d': (codaDelay + 0.6 + i * 1.2) + 's' }">{{ para }}</p>
+        <div :class="{ thaw: s.ending === 'twoChoirs' }" :style="{ '--d': codaDelay + 's' }">
+          <p v-for="(para, i) in codaParas" :key="'c' + i" class="story-text coda reveal" :style="{ '--d': (codaDelay + 0.6 + i * 1.2) + 's' }">{{ para }}</p>
+        </div>
       </div>
 
       <!-- Score -->
@@ -22,6 +24,7 @@
             <div class="text-h4 tabular font-display"><AnimatedNumber :value="shownScore" :duration="1800" /></div>
             <div v-if="score.newBest" class="new-best text-weight-bold">★ {{ t('ending.newBest') }}</div>
             <div v-else-if="meta.best[s.ending]" class="text-caption text-dim">{{ t('ending.best', { n: meta.best[s.ending] }) }}</div>
+            <div v-if="s.daily" class="text-caption text-warning">{{ t('ending.dailyBest', { n: meta.daily[s.daily] || score.total }) }}</div>
           </div>
           <div class="parts gt-xs">
             <div v-for="(v, k) in score.parts" :key="k" class="row justify-between text-caption">
@@ -43,7 +46,7 @@
           </div>
         </div>
 
-        <q-expansion-item v-if="s.ending !== 'twoChoirs'" dense dense-toggle class="q-mt-md" icon="key"
+        <q-expansion-item v-if="s.campaign !== 'choir' && s.ending !== 'twoChoirs'" dense dense-toggle class="q-mt-md" icon="key"
                           :label="t('ending.missingTitle')" header-class="text-dim">
           <ul class="text-dim q-my-sm">
             <li v-for="m in missing" :key="m">{{ t('ending.missing.' + m) }}</li>
@@ -78,7 +81,7 @@ import AnimatedNumber from '@/components/AnimatedNumber.vue'
 import { useGameStore } from '@/stores/game'
 import { useMetaStore } from '@/stores/meta'
 import { puzzlesSolved, trueEndingMissing } from '@/game/rules.js'
-import { ENDINGS } from '@/game/codex.js'
+import { CAMPAIGNS } from '@/game/campaigns/index.js'
 import { sfx } from '@/composables/audio'
 
 const { t } = useI18n()
@@ -88,19 +91,20 @@ const meta = useMetaStore()
 const shownScore = ref(0)
 
 const s = computed(() => game.s)
-const openEnding = computed(() => ['twoChoirs', 'deterrence', 'exodus'].includes(s.value?.ending))
+const openEnding = computed(() => ['twoChoirs', 'deterrence', 'exodus', 'choirBridge', 'choirMany'].includes(s.value?.ending))
 const solved = computed(() => (s.value ? puzzlesSolved(s.value) : 0))
 const missing = computed(() => (s.value ? trueEndingMissing(s.value) : []))
 const score = computed(() => game.runResult)
 const paragraphs = computed(() => (s.value?.ending ? t(`endings.${s.value.ending}.text`).split('\n\n') : []))
 const codaParas = computed(() => (s.value?.ending ? t(`endings.${s.value.ending}.coda`).split('\n\n') : []))
 const codaDelay = computed(() => 0.8 + paragraphs.value.length * 1.1)
-const undiscovered = computed(() => ENDINGS.filter(e => e !== s.value?.ending && !meta.endings.includes(e)))
+const undiscovered = computed(() => CAMPAIGNS[s.value?.campaign || 'earth'].endings.filter(e => e !== s.value?.ending && !meta.endings.includes(e)))
 
 onMounted(() => {
   if (!game.s) game.load()
   if (!game.s?.ending) return router.replace({ name: 'menu' })
   sfx(openEnding.value ? 'endingGood' : 'endingBad')
+  if (game.s.ending === 'twoChoirs') setTimeout(() => sfx('frost'), codaDelay.value * 1000)
   setTimeout(() => {
     shownScore.value = score.value?.total || 0
     if (score.value?.newBest) setTimeout(() => sfx('correct'), 1800)
@@ -139,6 +143,14 @@ function again () {
 .parts { min-width: 200px; }
 .new-best { color: #ffd76a; animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.5; } }
+.thaw { position: relative; }
+.thaw::before {
+  content: ''; position: absolute; inset: -12px; border-radius: 12px; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(200, 235, 255, 0.0), rgba(200, 235, 255, 0.35));
+  box-shadow: inset 0 0 40px rgba(200, 235, 255, 0.5);
+  animation: thaw 6s ease-out both; animation-delay: var(--d);
+}
+@keyframes thaw { from { opacity: 1; backdrop-filter: blur(6px); } to { opacity: 0; backdrop-filter: blur(0); } }
 .hint { padding: 4px 0; font-size: 13.5px; font-style: italic; }
 .again { animation: glow 2s ease-in-out infinite; }
 @keyframes glow { 50% { box-shadow: 0 0 28px rgba(127, 209, 255, 0.5); } }
