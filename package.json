@@ -15,6 +15,8 @@
     "@fontsource/exo-2": "^5.3.1",
     "@fontsource/inter": "^5.3.1",
     "@quasar/extras": "^2.1.0",
+    "@vercel/functions": "^3.13.0",
+    "jose": "^6.3.1",
     "pinia": "^4.0.2",
     "quasar": "^2.36.0",
     "three": "^0.187.0",
