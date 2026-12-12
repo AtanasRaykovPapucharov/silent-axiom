@@ -16,11 +16,17 @@
                :text-color="canContinue ? 'primary' : 'dark'" size="lg" no-caps icon="add"
                :label="t('menu.newGame')" @click="startNew" />
         <q-btn flat no-caps icon="auto_stories" :label="t('menu.codex')" :to="{ name: 'codex' }" />
-        <q-btn flat no-caps icon="help_outline" :label="t('menu.howTo')" @click="howTo = true" />
+        <q-btn flat no-caps icon="help_outline" :label="t('menu.howTo')" @click="howTo = true; sfx('click')" />
       </div>
 
-      <div class="text-faint q-mt-lg text-caption">
-        {{ t('menu.endings', { n: meta.endings.length, max: ENDINGS.length }) }}
+      <div class="text-faint q-mt-lg text-caption row items-center q-gutter-sm justify-center">
+        <span>{{ t('menu.endings', { n: meta.endings.length, max: ENDINGS.length }) }}</span>
+        <span v-if="meta.runs">· {{ t('ending.runs', { n: meta.runs }) }}</span>
+      </div>
+      <div class="ending-dots row q-gutter-xs q-mt-sm justify-center">
+        <span v-for="e in ENDINGS" :key="e" class="dot" :class="{ on: meta.endings.includes(e) }">
+          <q-tooltip>{{ meta.endings.includes(e) ? t(`endings.${e}.title`) : t(`endings.${e}.hint`) }}</q-tooltip>
+        </span>
       </div>
     </div>
 
@@ -50,6 +56,7 @@ import GlyphMark from '@/components/GlyphMark.vue'
 import { useMetaStore } from '@/stores/meta'
 import { useGameStore } from '@/stores/game'
 import { ENDINGS } from '@/game/codex.js'
+import { sfx } from '@/composables/audio'
 
 const { t } = useI18n()
 const $q = useQuasar()
@@ -62,12 +69,13 @@ const canContinue = computed(() => (game.s && !game.s.ending) || game.hasSave())
 const sceneParams = computed(() => ({ fleetProgress: 0.08, motion: true }))
 
 function continueGame () {
+  sfx('turn')
   if (!game.s || game.s.ending) game.load()
   router.push({ name: 'game' })
 }
 
 function startNew () {
-  const go = () => { game.newGame(); router.push({ name: 'game' }) }
+  const go = () => { sfx('event'); game.newGame(); router.push({ name: 'game' }) }
   if (!canContinue.value) return go()
   $q.dialog({
     message: t('menu.confirmNew'),
@@ -92,6 +100,12 @@ function startNew () {
 .tagline { font-style: italic; max-width: 520px; font-size: 16px; }
 .menu-buttons { width: min(320px, 90vw); }
 .howto-card { max-width: 560px; }
+.menu-buttons .q-btn { transition: transform 0.15s, box-shadow 0.25s; }
+.menu-buttons .q-btn:hover { transform: translateY(-1px); box-shadow: 0 0 26px rgba(127, 209, 255, 0.25); }
+.dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(127, 209, 255, 0.35); cursor: help;
+  &.on { background: #7fd1ff; box-shadow: 0 0 8px #7fd1ff; } }
+.title { animation: titleIn 1.6s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes titleIn { from { opacity: 0; letter-spacing: 0.3em; filter: blur(8px); } to { opacity: 1; filter: none; } }
 .glyph-anim { animation: breathe 9.1s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 </style>

@@ -7,7 +7,7 @@ import {
   START_YEAR, YEARS_PER_TURN, START_ETA, AP_PER_TURN, ACTS,
   TECHS, PROJECTS, ACTIONS, ELEVATOR_DISCOUNT
 } from './data.js'
-import { EVENTS, EVENT_MAP } from './events.js'
+import { EVENTS, EVENT_MAP, RANDOM_EVENTS, RANDOM_CHANCE } from './events.js'
 import { projectDone, beaconEnding } from './rules.js'
 
 export { projectDone }
@@ -86,7 +86,8 @@ export function applyEffects (s, eff = {}) {
 }
 
 function log (s, key, params, refs) {
-  s.log.unshift({ turn: s.turn, year: s.year, key, params, refs })
+  s.logId = (s.logId || 0) + 1
+  s.log.unshift({ id: s.logId, turn: s.turn, year: s.year, key, params, refs })
   if (s.log.length > 120) s.log.length = 120
 }
 
@@ -182,7 +183,7 @@ export function endTurn (s) {
   s.ap = AP_PER_TURN
   normalize(s)
   log(s, 'log.turn', { year: s.year })
-  afterChange(s)
+  afterChange(s, true)
   return true
 }
 
@@ -217,8 +218,9 @@ export function resolveEvent (s, choiceId) {
   return { result, correct: !!c.correct, ending }
 }
 
-function queueEvents (s) {
+function queueEvents (s, newTurn = false) {
   for (const ev of EVENTS) {
+    if (ev.random) continue
     if (s.queue.includes(ev.id)) continue
     const already = s.seen.includes(ev.id)
     if (already && !ev.repeat) continue
@@ -252,9 +254,21 @@ function checkEndings (s) {
   if (s.eta <= 0) return finish(s, arrivalEnding(s))
 }
 
-function afterChange (s) {
+// At most one random "minor" event at the start of a turn, each once per game.
+function queueRandom (s, rnd) {
+  const pool = RANDOM_EVENTS.filter(ev => !s.seen.includes(ev.id) && ev.when(s))
+  if (!pool.length || rnd() > RANDOM_CHANCE) return
+  const ev = pool[Math.floor(rnd() * pool.length)]
+  s.queue.push(ev.id)
+  s.seen.push(ev.id)
+  s.lastFired[ev.id] = s.turn
+}
+
+function afterChange (s, newTurn = false) {
   checkEndings(s)
-  if (!s.ending) queueEvents(s)
+  if (s.ending) return
+  queueEvents(s)
+  if (newTurn) queueRandom(s, Math.random)
 }
 
 /** Call once after newGame() to queue the prologue. */

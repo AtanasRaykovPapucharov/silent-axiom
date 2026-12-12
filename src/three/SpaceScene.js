@@ -87,6 +87,7 @@ export class SpaceScene {
     this.controls.maxDistance = 80
     this.controls.autoRotateSpeed = 0.25
     this.controls.target.set(0, 0, 0)
+    this.controls.addEventListener('start', () => { this.camGoal = null })
 
     this.glow = this.track(makeGlowTexture())
     this.buildLights()
@@ -100,6 +101,10 @@ export class SpaceScene {
     this.buildShadow(hi ? 5000 : 1800)
     this.buildBeacon()
     this.buildOrbiters()
+
+    this.pulses = []
+    this.camGoal = null
+    this.morenaFlash = 0
 
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(container)
@@ -368,6 +373,36 @@ export class SpaceScene {
     }
     this.shields.instanceMatrix.needsUpdate = true
 
+    // camera director
+    if (this.camGoal) {
+      const g = this.camGoal
+      g.t += dt
+      const k = 1 - Math.exp(-dt * 2.2)
+      this.camera.position.lerp(g.pos, k)
+      this.controls.target.lerp(g.target, k)
+      if (g.t > 3.5) this.camGoal = null
+    }
+
+    // pulses
+    for (let i = this.pulses.length - 1; i >= 0; i--) {
+      const p = this.pulses[i]
+      p.age += dt
+      const f = p.age / p.life
+      const e = 1 - Math.pow(1 - Math.min(1, f), 3)
+      p.ring.scale.setScalar(EARTH_R * 1.05 + (p.max - EARTH_R) * e)
+      p.ring.material.opacity = 0.55 * Math.pow(1 - f, 1.5)
+      p.ring.lookAt(this.camera.position)
+      if (f >= 1) {
+        this.scene.remove(p.ring)
+        p.ring.geometry.dispose(); p.ring.material.dispose()
+        this.pulses.splice(i, 1)
+      }
+    }
+
+    // Morena: brief flare when it is the subject of the story
+    this.morenaFlash = Math.max(0, this.morenaFlash - dt * 0.35)
+    this.morena.scale.setScalar(1 + this.morenaFlash * 1.5 + Math.max(0, Math.sin(time * Math.PI * 2 / 9.1)) * 0.25)
+
     this.controls.update()
     this.renderer.render(this.scene, this.camera)
   }
@@ -381,15 +416,47 @@ export class SpaceScene {
   }
 
   /** Smoothly frame the fleet (used by the HUD "look" button). */
-  focusFleet () {
-    const dir = this.fleet.position.clone().normalize()
-    this.camera.position.copy(dir.multiplyScalar(-18).add(new THREE.Vector3(0, 6, 0)))
+  focusFleet () { this.focus('fleet') }
+
+  /**
+   * Cinematic camera moves. The user can still orbit afterwards.
+   * targets: home, close, morena, fleet, shadow, beacon
+   */
+  focus (name = 'home') {
+    const earth = new THREE.Vector3()
+    const toMorena = MORENA_POS.clone().normalize()
+    const goals = {
+      home: { pos: new THREE.Vector3(-6, 4, 15), target: earth },
+      close: { pos: new THREE.Vector3(-3.5, 1.6, 7.6), target: earth },
+      morena: { pos: toMorena.clone().multiplyScalar(-11).add(new THREE.Vector3(2, 3, 0)), target: toMorena.clone().multiplyScalar(30) },
+      fleet: {
+        pos: this.fleet.position.clone().normalize().multiplyScalar(-14).add(new THREE.Vector3(0, 5, 0)),
+        target: this.fleet.position.clone().multiplyScalar(0.12)
+      },
+      shadow: { pos: new THREE.Vector3(30, 55, 75), target: earth },
+      beacon: { pos: new THREE.Vector3(9, 9, 13), target: earth }
+    }
+    const g = goals[name] || goals.home
+    this.camGoal = { pos: g.pos, target: g.target.clone(), t: 0 }
+    if (name === 'morena') this.morenaFlash = 1
+  }
+
+  /** Expanding ring of light around Earth (research, construction, turns). */
+  pulse (color = 0x7fd1ff, size = 1) {
+    const geo = new THREE.RingGeometry(0.985, 1, 128)
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+    const ring = new THREE.Mesh(geo, mat)
+    ring.lookAt(this.camera.position)
+    ring.scale.setScalar(EARTH_R * 1.05)
+    this.scene.add(ring)
+    this.pulses.push({ ring, age: 0, life: 1.4 + size * 0.6, max: EARTH_R * (2.5 + size * 2.5) })
   }
 
   dispose () {
     cancelAnimationFrame(this.raf)
     this.resizeObserver.disconnect()
     this.timer.dispose()
+    this.pulses.forEach(p => { p.ring.geometry.dispose(); p.ring.material.dispose() })
     this.controls.dispose()
     this.beacon.geometry.dispose()
     this.trail.geometry.dispose()

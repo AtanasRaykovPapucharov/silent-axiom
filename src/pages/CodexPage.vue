@@ -27,6 +27,8 @@
                 :color="meta.endings.includes(e) ? 'primary' : 'grey-8'"
                 :text-color="meta.endings.includes(e) ? 'dark' : 'grey-5'">
           {{ meta.endings.includes(e) ? t(`endings.${e}.title`) : '? ? ?' }}
+          <span v-if="meta.best[e]" class="q-ml-xs text-caption">· {{ meta.best[e] }}</span>
+          <q-tooltip>{{ meta.endings.includes(e) ? t(`endings.${e}.title`) : t('ending.tryHint') + ': ' + t(`endings.${e}.hint`) }}</q-tooltip>
         </q-chip>
       </div>
     </div>
@@ -50,4 +52,8 @@ const unlocked = id => meta.codex.includes(id)
 .title { font-size: clamp(28px, 4vw, 42px); font-weight: 300; letter-spacing: 0.06em; }
 .codex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .entry.locked { opacity: 0.55; }
+.entry { transition: transform 0.2s, box-shadow 0.25s, border-color 0.25s; animation: cardIn 0.5s ease-out backwards; }
+.entry:not(.locked):hover { transform: translateY(-2px); border-color: rgba(127, 209, 255, 0.4); box-shadow: 0 0 30px rgba(127, 209, 255, 0.12); }
+@for $i from 1 through 20 { .entry:nth-child(#{$i}) { animation-delay: #{$i * 35}ms; } }
+@keyframes cardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 </style>

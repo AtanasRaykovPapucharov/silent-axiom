@@ -5,6 +5,7 @@ import * as E from '@/game/engine.js'
 import { TECHS, PROJECTS, ACTIONS } from '@/game/data.js'
 import { EVENT_MAP } from '@/game/events.js'
 import { CODEX } from '@/game/codex.js'
+import { scoreRun } from '@/game/rules.js'
 import { useMetaStore } from './meta.js'
 
 const SAVE_KEY = 'silent-axiom.save'
@@ -13,6 +14,8 @@ export const useGameStore = defineStore('game', () => {
   const s = ref(null)
   const lastResult = ref(null) // { eventId, result, correct, ending }
   const freshCodex = ref([])
+  const turnSummary = ref(null) // { year, diff } shown by the turn-transition overlay
+  const runResult = ref(null)   // { total, rank, parts, newBest }
 
   // ───── persistence ─────
   function save () {
@@ -28,7 +31,11 @@ export const useGameStore = defineStore('game', () => {
   function load () {
     try {
       const raw = JSON.parse(localStorage.getItem(SAVE_KEY))
-      if (raw && raw.v === E.SAVE_VERSION) { s.value = raw; return true }
+      if (raw && raw.v === E.SAVE_VERSION) {
+        s.value = raw
+        runResult.value = raw.ending ? { ...scoreRun(raw), newBest: false } : null
+        return true
+      }
     } catch { /* ignore */ }
     return false
   }
@@ -39,6 +46,10 @@ export const useGameStore = defineStore('game', () => {
   function sync () {
     const meta = useMetaStore()
     const ids = CODEX.filter(c => c.unlock(s.value, meta.endings)).map(c => c.id)
+    if (s.value.ending && !runResult.value) {
+      const sc = scoreRun(s.value)
+      runResult.value = { ...sc, newBest: meta.recordRun(s.value.ending, sc.total) }
+    }
     if (s.value.ending) {
       meta.addEnding(s.value.ending)
       if (s.value.ending === 'twoChoirs') ids.push('coda')
@@ -53,6 +64,8 @@ export const useGameStore = defineStore('game', () => {
     s.value = E.start(E.newGame())
     lastResult.value = null
     freshCodex.value = []
+    turnSummary.value = null
+    runResult.value = null
     sync()
   }
   const wrap = fn => (...args) => {
@@ -64,14 +77,34 @@ export const useGameStore = defineStore('game', () => {
   const act = wrap(E.doAction)
   const research = wrap(E.research)
   const build = wrap(E.build)
-  const endTurn = wrap(E.endTurn)
+  const snapshot = () => ({ ...s.value.res, eta: s.value.eta })
+  const diffFrom = before => {
+    const after = snapshot()
+    const d = {}
+    for (const k of Object.keys(after)) if (after[k] !== before[k]) d[k] = after[k] - before[k]
+    return d
+  }
+
+  function endTurn () {
+    if (!s.value) return false
+    const before = snapshot()
+    const ok = E.endTurn(s.value)
+    if (ok) {
+      const diff = diffFrom(before)
+      delete diff.eta
+      turnSummary.value = { year: s.value.year, diff, id: s.value.turn }
+      sync()
+    }
+    return ok
+  }
 
   function choose (choiceId) {
     const id = s.value?.queue[0]
     if (!id) return null
+    const before = snapshot()
     const res = E.resolveEvent(s.value, choiceId)
     if (res) {
-      lastResult.value = { eventId: id, ...res }
+      lastResult.value = { eventId: id, ...res, diff: diffFrom(before) }
       sync()
     }
     return res
@@ -125,7 +158,7 @@ export const useGameStore = defineStore('game', () => {
   })
 
   return {
-    s, lastResult, freshCodex,
+    s, lastResult, freshCodex, turnSummary, runResult,
     save, load, hasSave, clearSave,
     newGame, act, research, build, endTurn, choose, dismissResult,
     currentAct: act_, currentEvent, currentChoices, income,

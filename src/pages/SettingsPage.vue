@@ -19,6 +19,19 @@
           </q-item-section>
         </q-item>
         <q-item tag="label">
+          <q-item-section>{{ t('settings.sfx') }}</q-item-section>
+          <q-item-section side><q-toggle v-model="meta.sfx" color="primary" /></q-item-section>
+        </q-item>
+        <q-item>
+          <q-item-section>{{ t('settings.volume') }}</q-item-section>
+          <q-item-section side class="row no-wrap items-center" style="width: 220px; flex-direction: row">
+            <q-slider v-model="meta.volume" :min="0" :max="1" :step="0.05" color="primary" class="col q-mr-sm" @change="sfx('research')" />
+            <q-btn flat dense round icon="play_arrow" color="primary" @click="sfx('complete')">
+              <q-tooltip>{{ t('settings.test') }}</q-tooltip>
+            </q-btn>
+          </q-item-section>
+        </q-item>
+        <q-item tag="label">
           <q-item-section>{{ t('settings.sound') }}</q-item-section>
           <q-item-section side><q-toggle v-model="meta.sound" color="primary" /></q-item-section>
         </q-item>
@@ -40,6 +53,7 @@
 import { useI18n } from 'vue-i18n'
 import { useQuasar } from 'quasar'
 import { useMetaStore } from '@/stores/meta'
+import { sfx } from '@/composables/audio'
 
 const { t } = useI18n()
 const $q = useQuasar()

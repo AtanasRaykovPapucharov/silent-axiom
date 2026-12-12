@@ -30,7 +30,10 @@ onBeforeUnmount(() => scene?.dispose())
 watch(() => props.params, p => scene?.update(p), { deep: true })
 watch(() => props.quality, create)
 
-defineExpose({ focusFleet: () => scene?.focusFleet() })
+defineExpose({
+  focus: name => scene?.focus(name),
+  pulse: (color, size) => scene?.pulse(color, size)
+})
 </script>
 
 <style scoped>

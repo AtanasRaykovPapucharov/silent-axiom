@@ -28,3 +28,22 @@ export function trueEndingMissing (s) {
   if (s.res.unity < 55) miss.push('unity')
   return miss
 }
+
+// ───── Score: rewards how well humanity came through, not only which door it took ─────
+const ENDING_BASE = {
+  twoChoirs: 1000, deterrence: 700, exodus: 560, trap: 500, silence: 320,
+  lastStand: 220, requiem: 160, dawn: 100, collapse: 60
+}
+
+export function scoreRun (s) {
+  const parts = {
+    ending: ENDING_BASE[s.ending] || 0,
+    unity: s.res.unity * 3,
+    puzzles: puzzlesSolved(s) * 80,
+    truth: (hasFlag(s, 'truthKnown') ? 100 : 0) + (hasFlag(s, 'teach') ? 50 : 0) + (hasFlag(s, 'elenaSleeps') ? 50 : 0),
+    secrecy: -Math.round((s.res.exposure + s.res.dawn) / 2)
+  }
+  const total = Math.max(0, Object.values(parts).reduce((a, b) => a + b, 0))
+  const rank = total >= 1400 ? 'S' : total >= 1050 ? 'A' : total >= 750 ? 'B' : total >= 450 ? 'C' : 'D'
+  return { total, rank, parts }
+}

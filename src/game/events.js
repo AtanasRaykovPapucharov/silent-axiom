@@ -251,11 +251,90 @@ export const EVENTS = [
     id: 'beaconDone',
     when: s => P(s, 'beacon'),
     choices: [
-      { id: 'hold', run: s => beaconEnding(s) },
+      { id: 'hold', endsGame: true, run: s => beaconEnding(s) },
       { id: 'wait', flags: ['beaconReady'] },
       { id: 'press', ending: 'requiem' }
     ]
   }
 ]
 
+// ═════════════ RANDOM MINOR EVENTS — a different mix every game ═════════════
+export const RANDOM_CHANCE = 0.3
+const RANDOM = [
+  {
+    id: 'flare',
+    when: s => s.turn >= 3,
+    choices: [
+      { id: 'shield', effects: { industry: -8, unity: 3 } },
+      { id: 'study', effects: { science: 10, unity: -5 } }
+    ]
+  },
+  {
+    id: 'prodigy',
+    when: s => s.turn >= 3,
+    choices: [
+      { id: 'fund', if: s => s.res.industry >= 6, effects: { industry: -6, science: 16 } },
+      { id: 'free', effects: { science: 4, unity: 2 } }
+    ]
+  },
+  {
+    id: 'quake',
+    when: s => s.turn >= 4,
+    choices: [
+      { id: 'aid', if: s => s.res.industry >= 10, effects: { industry: -10, unity: 9 } },
+      { id: 'minimal', effects: { unity: -6 } }
+    ]
+  },
+  {
+    id: 'comet',
+    when: s => s.turn >= 5,
+    choices: [
+      { id: 'festival', effects: { unity: 7, industry: -4 } },
+      { id: 'probe', effects: { science: 9 } }
+    ]
+  },
+  {
+    id: 'strike',
+    when: s => !!s.flags.fleetKnown,
+    choices: [
+      { id: 'concede', if: s => s.res.industry >= 8, effects: { industry: -8, unity: 6 } },
+      { id: 'break', effects: { industry: 6, unity: -8, dawn: 3 } }
+    ]
+  },
+  {
+    id: 'ghost',
+    when: s => !!s.flags.whisper,
+    choices: [
+      { id: 'debunk', effects: { science: -6, dawn: -6, unity: -3 } },
+      { id: 'allow', effects: { unity: 6, dawn: 9 } }
+    ]
+  },
+  {
+    id: 'defector',
+    when: s => !!s.flags.church,
+    choices: [
+      { id: 'trust', effects: { dawn: -10, exposure: 6 } },
+      { id: 'reject', effects: { unity: 2 } }
+    ]
+  },
+  {
+    id: 'notebook',
+    when: s => !!s.hiddenPlan,
+    choices: [
+      { id: 'search', if: s => s.res.industry >= 6, effects: { industry: -6, suspicion: -8 } },
+      { id: 'ignore', effects: { suspicion: 15 } }
+    ]
+  },
+  {
+    id: 'symphony',
+    when: s => s.turn >= 8,
+    choices: [
+      { id: 'broadcast', effects: { unity: 9, exposure: 4 } },
+      { id: 'private', effects: { unity: 4 } }
+    ]
+  }
+].map(e => ({ ...e, random: true }))
+
+EVENTS.push(...RANDOM)
+export const RANDOM_EVENTS = RANDOM
 export const EVENT_MAP = Object.fromEntries(EVENTS.map(e => [e.id, e]))
