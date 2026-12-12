@@ -1,0 +1,66 @@
+// ── Тихата аксиома — global styles ──
+:root {
+  --ink: #e6edf7;
+  --ink-dim: #8a97ab;
+  --ink-faint: #56627a;
+  --line: rgba(127, 209, 255, 0.14);
+  --panel: rgba(8, 12, 20, 0.78);
+  --panel-solid: #0a0f19;
+  --c-science: #7fd1ff;
+  --c-industry: #ffc65c;
+  --c-unity: #5be3a4;
+  --c-exposure: #63ff9e;
+  --c-dawn: #ffb35c;
+  --c-suspicion: #ff5c7a;
+  --c-eta: #ff7a59;
+}
+
+html, body { background: #02040a; color: var(--ink); }
+body { font-family: 'Inter', system-ui, sans-serif; letter-spacing: 0.005em; }
+
+.font-display { font-family: 'Exo 2', 'Inter', sans-serif; letter-spacing: 0.04em; }
+.text-dim { color: var(--ink-dim); }
+.text-faint { color: var(--ink-faint); }
+.tabular { font-variant-numeric: tabular-nums; }
+
+.glass {
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.story-text {
+  white-space: pre-line;
+  line-height: 1.7;
+  font-size: 15.5px;
+  color: #d4dceb;
+}
+
+.eyebrow {
+  font-family: 'Exo 2', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.choice-btn {
+  text-transform: none;
+  justify-content: flex-start;
+  text-align: left;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  .q-btn__content { justify-content: flex-start; text-align: left; }
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(127, 209, 255, 0.25) transparent;
+}
+
+.q-tooltip { font-size: 12.5px; max-width: 260px; background: #111827; border: 1px solid var(--line); }
+.q-dialog__backdrop { background: rgba(2, 4, 10, 0.72); }
