@@ -2,6 +2,8 @@
   <q-layout view="hHh lpR fFf" class="bg-transparent">
     <q-header class="app-header">
       <q-toolbar class="q-px-md">
+        <!-- обратно към Game Book Hub (на телефон – само логото) -->
+        <gbh-hub-link class="q-mr-sm" style="flex: none"></gbh-hub-link>
         <router-link to="/" class="brand row items-center no-wrap" @click="sfx('click')">
           <GlyphMark type="open" :size="26" color="#7fd1ff" class="brand-glyph" />
           <span class="font-display q-ml-sm brand-text">{{ t('app.title') }}</span>

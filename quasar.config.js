@@ -12,6 +12,10 @@ export default defineConfig((ctx) => {
     extras: ["material-icons"],
 
     build: {
+      // <gbh-hub-link> е custom element от gamebookhub.com/embed/hub-link.js
+      viteVuePluginOptions: {
+        template: { compilerOptions: { isCustomElement: (tag) => tag.startsWith('gbh-') } }
+      },
       target: {
         browser: "baseline-widely-available",
       },
